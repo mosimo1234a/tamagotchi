@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>해누리 몬스터 월드 🎮</title>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --body-pink: #ffafbd; --device-purple: #6c5ce7;
+            --screen-green: #c7ecee; --border: #2d3436;
+        }
+        body {
+            font-family: 'Jua', sans-serif; background: var(--body-pink);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            min-height: 100vh; margin: 0; overflow: hidden;
+        }
+
+        /* 게임기 본체 */
+        .tamagotchi-pro {
+            width: 360px; height: 520px; background: var(--device-purple);
+            border: 10px solid var(--border); border-radius: 80px 80px 60px 60px;
+            box-shadow: 0 15px 0 #4834d4, 0 30px 50px rgba(0,0,0,0.3);
+            display: flex; flex-direction: column; align-items: center; position: relative;
+        }
+
+        /* 상단 상태바 */
+        .top-bar {
+            width: 240px; display: flex; justify-content: space-between;
+            padding: 10px; color: white; font-size: 0.8rem; margin-top: 10px;
+        }
+
+        /* 액정 화면 */
+        .lcd-screen {
+            width: 260px; height: 260px; background: var(--screen-green);
+            border: 6px solid var(--border); border-radius: 20px;
+            position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background-image: url('https://www.transparenttextures.com/patterns/pixel-weave.png');
+        }
+
+        /* 캐릭터 & 애니메이션 */
+        .char-box { width: 140px; height: 140px; position: relative; cursor: pointer; }
+        .floating { animation: float 2s infinite ease-in-out; }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-15px); } }
+        
+        /* 똥/먼지 시각 효과 */
+        .poop { position: absolute; bottom: 20px; right: 20px; font-size: 30px; }
+        .sick-overlay { position: absolute; inset: 0; background: rgba(128, 0, 128, 0.2); display: none; border-radius: 14px; }
+
+        /* 하단 컨트롤 레이아웃 */
+        .menu-grid {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+            margin-top: 25px; width: 85%;
+        }
+        .icon-btn {
+            background: #fff; border: 3px solid var(--border); border-radius: 15px;
+            padding: 10px 5px; cursor: pointer; box-shadow: 0 4px 0 #ccc;
+            font-family: 'Jua'; font-size: 0.7rem; display: flex; flex-direction: column; align-items: center;
+        }
+        .icon-btn:active { transform: translateY(3px); box-shadow: none; }
+        .icon-btn span { font-size: 1.2rem; margin-bottom: 3px; }
+
+        /* 상태 게이지 */
+        .stat-group { width: 260px; margin-top: 15px; }
+        .gauge-label { color: white; font-size: 0.7rem; display: flex; justify-content: space-between; }
+        .gauge-bg { width: 100%; height: 10px; background: rgba(0,0,0,0.3); border-radius: 5px; border: 1px solid #fff; overflow: hidden; margin-bottom: 5px; }
+        .gauge-fill { height: 100%; transition: width 0.5s; }
+
+        /* 알림 팝업 */
+        #toast {
+            position: absolute; top: 120px; background: white; border: 2px solid var(--border);
+            padding: 5px 15px; border-radius: 20px; font-size: 0.8rem; z-index: 100; display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="tamagotchi-pro">
+    <div class="top-bar">
+        <span id="p-level">LEVEL. 0</span>
+        <span id="p-coin">💰 100</span>
+    </div>
+
+    <div id="toast">메시지</div>
+
+    <div class="lcd-screen">
+        <div id="sick-ui" class="sick-overlay"></div>
+        <div id="poop-area"></div>
+        <div id="char-area" class="char-box floating" onclick="interact()">
+            </div>
+        <div id="status-text" style="font-size: 0.7rem; color: #444; margin-top: 10px;">알을 터치해서 부화시키세요!</div>
+    </div>
+
+    <div class="stat-group">
+        <div class="gauge-label"><span>허기(HUNGRY)</span><span id="h-val">0%</span></div>
+        <div class="gauge-bg"><div id="h-bar" class="gauge-fill" style="background: #ff7675; width: 50%;"></div></div>
+        <div class="gauge-label"><span>행복(HAPPY)</span><span id="m-val">0%</span></div>
+        <div class="gauge-bg"><div id="m-bar" class="gauge-fill" style="background: #fab1a0; width: 50%;"></div></div>
+        <div class="gauge-label"><span>경험치(XP)</span><span id="x-val">0%</span></div>
+        <div class="gauge-bg"><div id="x-bar" class="gauge-fill" style="background: #fdcb6e; width: 0%;"></div></div>
+    </div>
+
+    <div class="menu-grid">
+        <button class="icon-btn" onclick="feed()"><span>🍗</span>식사</button>
+        <button class="icon-btn" onclick="play()"><span>⚽</span>놀이</button>
+        <button class="icon-btn" onclick="clean()"><span>🧹</span>청소</button>
+        <button class="icon-btn" onclick="heal()"><span>💊</span>치료</button>
+    </div>
+</div>
+
+<script>
+    let pet = {
+        level: 0, // 0:알, 1:아기, 2:청소년, 3:성체
+        xp: 0,
+        hungry: 50,
+        happy: 50,
+        coins: 100,
+        isDirty: false,
+        isSick: false,
+        type: 'normal' // 진화 경로
+    };
+
+    // 캐릭터 디자인 (진화 단계별 SVG)
+    function getCharacterSVG() {
+        if (pet.level === 0) return `<svg viewBox="0 0 100 100"><ellipse cx="50" cy="60" rx="30" ry="38" fill="#fff" stroke="#2d3436" stroke-width="4"/><path d="M40 30 Q50 35 60 30" stroke="#ccc" fill="none"/></svg>`;
+        
+        const colors = { normal: '#ffeaa7', fire: '#ff7675', water: '#74b9ff' };
+        const c = colors[pet.type];
+
+        if (pet.level === 1) return `<svg viewBox="0 0 100 100"><circle cx="50" cy="55" r="35" fill="${c}" stroke="#2d3436" stroke-width="4"/><circle cx="40" cy="45" r="4"/><circle cx="60" cy="45" r="4"/><path d="M45 65 Q50 70 55 65" stroke="#2d3436" fill="none" stroke-width="2"/></svg>`;
+        
+        if (pet.level === 2) return `<svg viewBox="0 0 100 100"><rect x="20" y="30" width="60" height="50" rx="15" fill="${c}" stroke="#2d3436" stroke-width="4"/><path d="M20 30 L10 10 M80 30 L90 10" stroke="#2d3436" stroke-width="5"/><circle cx="40" cy="50" r="6"/><circle cx="60" cy="50" r="6"/><path d="M40 65 H60" stroke="#2d3436" stroke-width="3"/></svg>`;
+        
+        return `<svg viewBox="0 0 100 100"><path d="M50 10 L85 85 L15 85 Z" fill="${c}" stroke="#2d3436" stroke-width="4"/><circle cx="42" cy="55" r="8" fill="white" stroke="#000"/><circle cx="58" cy="55" r="8" fill="white" stroke="#000"/><path d="M40 75 Q50 85 60 75" fill="none" stroke="#2d3436" stroke-width="3"/></svg>`;
+    }
+
+    function draw() {
+        document.getElementById('char-area').innerHTML = getCharacterSVG();
+        document.getElementById('p-level').innerText = `LEVEL. ${pet.level}`;
+        document.getElementById('p-coin').innerText = `💰 ${pet.coins}`;
+        
+        document.getElementById('h-bar').style.width = pet.hungry + '%';
+        document.getElementById('h-val').innerText = pet.hungry + '%';
+        document.getElementById('m-bar').style.width = pet.happy + '%';
+        document.getElementById('m-val').innerText = pet.happy + '%';
+        document.getElementById('x-bar').style.width = (pet.xp % 100) + '%';
+        document.getElementById('x-val').innerText = (pet.xp % 100) + '%';
+
+        document.getElementById('poop-area').innerText = pet.isDirty ? '💩' : '';
+        document.getElementById('sick-ui').style.display = pet.isSick ? 'block' : 'none';
+    }
+
+    function toast(msg) {
+        const t = document.getElementById('toast');
+        t.innerText = msg; t.style.display = 'block';
+        setTimeout(() => t.style.display = 'none', 1500);
+    }
+
+    // 기능들
+    function feed() {
+        if(pet.level === 0) return toast("알은 먹을 수 없어요!");
+        if(pet.hungry >= 100) return toast("배가 꽉 찼어요!");
+        pet.hungry = Math.min(100, pet.hungry + 20);
+        pet.xp += 5;
+        toast("냠냠! 맛있다 🍖");
+        checkLevelUp(); draw();
+    }
+
+    function play() {
+        if(pet.level === 0) return toast("부화가 먼저예요!");
+        if(pet.hungry <= 10) return toast("배고파서 못 놀아요..");
+        pet.happy = Math.min(100, pet.happy + 25);
+        pet.hungry -= 15;
+        pet.xp += 15;
+        pet.coins += 10;
+        toast("즐거운 놀이 시간! ⚽");
+        checkLevelUp(); draw();
+    }
+
+    function clean() {
+        if(!pet.isDirty) return toast("이미 깨끗해요!");
+        pet.isDirty = false;
+        pet.happy += 10;
+        toast("반짝반짝 청소 완료! 🧹");
+        draw();
+    }
+
+    function heal() {
+        if(!pet.isSick) return toast("건강해요!");
+        pet.isSick = false;
+        pet.happy = 50;
+        toast("약을 먹고 나았어요 💊");
+        draw();
+    }
+
+    function interact() {
+        if (pet.level === 0) {
+            pet.xp += 20;
+            toast("알이 흔들립니다..!");
+            if(pet.xp >= 100) {
+                pet.level = 1; pet.xp = 0;
+                toast("부화했다! 귀여운 아기 몬 🐣");
+            }
+        } else {
+            toast("쓰담쓰담~ ❤️");
+            pet.happy = Math.min(100, pet.happy + 5);
+        }
+        draw();
+    }
+
+    function checkLevelUp() {
+        if (pet.xp >= 100 && pet.level < 3) {
+            pet.level++;
+            pet.xp = 0;
+            // 진화 시 타입 결정 (랜덤 상용화 요소)
+            const types = ['fire', 'water', 'normal'];
+            pet.type = types[Math.floor(Math.random() * types.length)];
+            toast(`와! ${pet.level}단계로 진화! ✨`);
+        }
+    }
+
+    // 실시간 시스템 (상용 게임의 핵심)
+    setInterval(() => {
+        if (pet.level > 0) {
+            pet.hungry = Math.max(0, pet.hungry - 3);
+            pet.happy = Math.max(0, pet.happy - 2);
+            
+            // 확률적 사건 발생
+            if (Math.random() < 0.05) pet.isDirty = true;
+            if (pet.isDirty && Math.random() < 0.1) pet.isSick = true;
+            if (pet.hungry < 20) pet.isSick = true;
+
+            if (pet.hungry < 30) document.getElementById('status-text').innerText = "배가 고파요... (HUNGRY)";
+            else if (pet.isSick) document.getElementById('status-text').innerText = "몸이 아파요... (SICK)";
+            else document.getElementById('status-text').innerText = "평화로운 상태";
+            
+            draw();
+        }
+    }, 4000);
+
+    draw();
+</script>
+</body>
+</html>
